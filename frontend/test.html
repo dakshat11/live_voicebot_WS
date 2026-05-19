@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head><title>Text Chat Test</title></head>
+<body>
+  <div id="out" style="border:1px solid #ccc;height:300px;overflow-y:scroll;padding:10px"></div>
+  <input id="msg" style="width:80%" placeholder="Ask something..." />
+  <button onclick="send()">Send</button>
+
+  <script>
+    const ws = new WebSocket("ws://localhost:8000/dev/chat/user-001");
+    let botText = "";
+
+    ws.onopen  = () => log("system", "Connected!");
+    ws.onclose = () => log("system", "Disconnected");
+    // Add this line after ws.onclose:
+    ws.onerror = (e) => log("error", "⚠️ WebSocket error — is the server running?");
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "text_delta") {
+        botText += msg.text;
+        updateStreaming(botText);
+      } else if (msg.type === "response_done") {
+        finalizeBot(botText);
+        botText = "";
+      } else if (msg.type === "error") {
+        log("error", msg.message);
+      }
+    };
+
+    function send() {
+      const text = document.getElementById("msg").value;
+      if (!text.trim()) return;
+      ws.send(JSON.stringify({ text }));
+      log("you", text);
+      document.getElementById("msg").value = "";
+    }
+
+    function log(role, text) {
+      const d = document.getElementById("out");
+      d.innerHTML += `<p><b>${role}:</b> ${text}</p>`;
+      d.scrollTop = d.scrollHeight;
+    }
+
+    function updateStreaming(text) {
+      const d = document.getElementById("out");
+      let el = d.querySelector(".streaming");
+      if (!el) { d.innerHTML += `<p class="streaming"><b>bot:</b> </p>`; el = d.querySelector(".streaming"); }
+      el.innerHTML = `<b>bot:</b> ${text}`;
+    }
+
+    function finalizeBot(text) {
+      const d = document.getElementById("out");
+      const el = d.querySelector(".streaming");
+      if (el) el.classList.remove("streaming");
+    }
+  </script>
+</body>
+</html>

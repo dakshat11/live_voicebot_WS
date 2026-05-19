@@ -1,0 +1,19 @@
+[project]
+name = "live-voice-chat"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.18.4",
+    "fastapi[standard]>=0.136.1",
+    "ffmpeg>=1.4",
+    "langchain>=1.2.15",
+    "langchain-community>=0.4.1",
+    "langchain-openai>=1.2.1",
+    "langgraph>=1.1.10",
+    "pydantic>=2.13.3",
+    "python-dotenv>=1.2.2",
+    "setuptools>=82.0.1",
+    "websockets[ws-lib]>=16.0",
+]

@@ -1,0 +1,619 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Priya Voice Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #07080f;
+      --surface:   #0e1019;
+      --border:    rgba(255,255,255,0.07);
+      --text:      #e8eaf0;
+      --muted:     #4a4f6a;
+      --accent:    #5b8def;
+      --accent2:   #a78bfa;
+      --danger:    #f87171;
+      --success:   #34d399;
+      --orb-idle:  rgba(91,141,239,0.15);
+      --orb-listen:rgba(91,141,239,0.35);
+      --orb-speak: rgba(167,139,250,0.35);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0; opacity: .5;
+    }
+
+    header {
+      width: 100%; padding: 24px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      position: relative; z-index: 10;
+    }
+    .logo { font-size: 13px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+    .logo span { color: var(--accent); }
+
+    #status-badge {
+      display: flex; align-items: center; gap: 8px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px; color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px; padding: 6px 14px;
+      transition: all .3s;
+    }
+    #status-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+    #status-badge.connected .dot { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    #status-badge.listening .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse-dot 1s infinite; }
+    #status-badge.speaking  .dot { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); animation: pulse-dot .6s infinite; }
+    #status-badge.error     .dot { background: var(--danger); }
+    @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    main {
+      flex: 1; width: 100%; max-width: 720px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 40px 24px 24px;
+      position: relative; z-index: 10;
+    }
+
+    .orb-wrap {
+      position: relative; width: 180px; height: 180px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 36px;
+    }
+    .orb-ring {
+      position: absolute; border-radius: 50%;
+      border: 1px solid rgba(91,141,239,0.2);
+      animation: ring-expand 3s ease-out infinite;
+    }
+    .orb-ring:nth-child(1) { width: 100%; height: 100%; animation-delay: 0s; }
+    .orb-ring:nth-child(2) { width: 130%; height: 130%; animation-delay: .8s; }
+    .orb-ring:nth-child(3) { width: 160%; height: 160%; animation-delay: 1.6s; }
+    @keyframes ring-expand {
+      0%   { opacity: .5; transform: scale(.85); }
+      100% { opacity: 0;  transform: scale(1); }
+    }
+
+    #mic-btn {
+      width: 96px; height: 96px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #1a2040, #0b0e1a);
+      border: 1px solid rgba(91,141,239,0.3);
+      box-shadow: 0 0 40px var(--orb-idle), inset 0 1px 0 rgba(255,255,255,0.06);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: all .35s cubic-bezier(.25,.8,.25,1);
+      position: relative; z-index: 2;
+      outline: none;
+    }
+    #mic-btn:hover { box-shadow: 0 0 60px rgba(91,141,239,0.25), inset 0 1px 0 rgba(255,255,255,0.08); transform: scale(1.04); }
+    #mic-btn.listening {
+      box-shadow: 0 0 80px var(--orb-listen), inset 0 1px 0 rgba(255,255,255,0.1);
+      border-color: rgba(91,141,239,0.6);
+      animation: orb-breathe 1.4s ease-in-out infinite;
+    }
+    #mic-btn.speaking {
+      box-shadow: 0 0 80px var(--orb-speak), inset 0 1px 0 rgba(255,255,255,0.1);
+      border-color: rgba(167,139,250,0.6);
+    }
+    #mic-btn.disabled { opacity: .4; cursor: not-allowed; }
+    @keyframes orb-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+    .mic-icon { width: 28px; height: 28px; color: var(--text); transition: color .3s; pointer-events: none; }
+    #mic-btn.listening .mic-icon { color: var(--accent); }
+    #mic-btn.speaking  .mic-icon { color: var(--accent2); }
+
+    #state-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 40px;
+      transition: color .3s; min-height: 18px; cursor: pointer;
+    }
+    #state-label.active   { color: var(--accent); }
+    #state-label.speaking { color: var(--accent2); }
+
+    .waveform {
+      display: flex; align-items: center; gap: 3px;
+      height: 20px; margin-bottom: 40px;
+      opacity: 0; transition: opacity .3s;
+    }
+    .waveform.visible { opacity: 1; }
+    .waveform .bar { width: 3px; background: var(--accent); border-radius: 2px; min-height: 3px; animation: wave-dance 1s ease-in-out infinite; }
+    .waveform.speaking-wave .bar { background: var(--accent2); }
+    .waveform .bar:nth-child(1)  { animation-delay: 0s;    height: 8px;  }
+    .waveform .bar:nth-child(2)  { animation-delay: .1s;   height: 16px; }
+    .waveform .bar:nth-child(3)  { animation-delay: .2s;   height: 10px; }
+    .waveform .bar:nth-child(4)  { animation-delay: .15s;  height: 20px; }
+    .waveform .bar:nth-child(5)  { animation-delay: .05s;  height: 12px; }
+    .waveform .bar:nth-child(6)  { animation-delay: .25s;  height: 18px; }
+    .waveform .bar:nth-child(7)  { animation-delay: .1s;   height: 8px;  }
+    .waveform .bar:nth-child(8)  { animation-delay: .3s;   height: 14px; }
+    .waveform .bar:nth-child(9)  { animation-delay: .18s;  height: 20px; }
+    .waveform .bar:nth-child(10) { animation-delay: .08s;  height: 10px; }
+    @keyframes wave-dance { 0%,100% { transform: scaleY(1); opacity: .8; } 50% { transform: scaleY(.3); opacity: .4; } }
+
+    #transcript {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow-y: auto; max-height: 340px;
+      padding: 20px;
+      display: flex; flex-direction: column; gap: 16px;
+      scroll-behavior: smooth;
+    }
+    #transcript::-webkit-scrollbar { width: 4px; }
+    #transcript::-webkit-scrollbar-track { background: transparent; }
+    #transcript::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .msg { display: flex; flex-direction: column; gap: 4px; animation: msg-in .25s ease-out; }
+    @keyframes msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .msg.user   { align-items: flex-end; }
+    .msg.bot    { align-items: flex-start; }
+    .msg.system { align-items: center; }
+
+    .msg-label { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+    .msg.user .msg-label { color: var(--accent); }
+    .msg.bot  .msg-label { color: var(--accent2); }
+
+    .msg-bubble { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; max-width: 85%; }
+    .msg.user   .msg-bubble { background: rgba(91,141,239,0.12); border: 1px solid rgba(91,141,239,0.2); }
+    .msg.bot    .msg-bubble { background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.15); }
+    .msg.system .msg-bubble { background: transparent; border: none; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+    .pending-bubble { opacity: .65; font-style: italic; }
+
+    .streaming-bubble { display: inline-flex; align-items: center; gap: 5px; }
+    .streaming-bubble::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); animation: blink .8s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    footer {
+      padding: 16px 32px; border-top: 1px solid var(--border);
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      position: relative; z-index: 10;
+    }
+    .footer-hint { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+    #debug-toggle { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); background: none; border: 1px solid var(--border); padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all .2s; }
+    #debug-toggle:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+
+    #debug {
+      display: none; position: fixed; bottom: 60px; right: 24px;
+      width: 320px; max-height: 200px; overflow-y: auto;
+      background: #080a10; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px; line-height: 1.6; color: var(--muted); z-index: 100;
+    }
+    #debug.visible { display: block; }
+    #debug p { margin-bottom: 2px; }
+    #debug p.in  { color: #34d399; }
+    #debug p.out { color: #60a5fa; }
+    #debug p.err { color: #f87171; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Live Voice<span>.</span></div>
+  <div id="status-badge">
+    <span class="dot"></span>
+    <span id="status-text">disconnected</span>
+  </div>
+</header>
+
+<main>
+  <div class="orb-wrap">
+    <div class="orb-ring"></div>
+    <div class="orb-ring"></div>
+    <div class="orb-ring"></div>
+    <button id="mic-btn" class="disabled" title="Click to connect">
+      <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2" width="6" height="12" rx="3"/>
+        <path d="M5 10a7 7 0 0 0 14 0"/>
+        <line x1="12" y1="17" x2="12" y2="21"/>
+        <line x1="8" y1="21" x2="16" y2="21"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="state-label">Click to connect</div>
+
+  <div class="waveform" id="waveform">
+    <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    <div class="bar"></div>
+  </div>
+
+  <div id="transcript">
+    <div class="msg system">
+      <div class="msg-bubble">Click the orb to connect and start speaking</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span class="footer-hint" id="footer-hint">â€” not connected â€”</span>
+  <button id="debug-toggle">debug</button>
+</footer>
+
+<div id="debug"></div>
+
+<script>
+// â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const SESSION_ID  = "session-" + Math.random().toString(36).slice(2, 8);
+const WS_SCHEME   = location.protocol === "https:" ? "wss:" : "ws:";
+const LOCAL_BACKEND = `${WS_SCHEME}//127.0.0.1:8000`;
+const SAME_ORIGIN_BACKEND = `${WS_SCHEME}//${location.host}`;
+const BACKEND_WS_ORIGIN =
+  location.protocol === "file:" || location.port !== "8000"
+    ? LOCAL_BACKEND
+    : SAME_ORIGIN_BACKEND;
+const WS_URL      = `${BACKEND_WS_ORIGIN}/ws/voice/${SESSION_ID}`;
+const SAMPLE_RATE = 24000;
+const CHUNK_SIZE  = 4096; // ScriptProcessor requires a power of two
+
+// â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+let ws           = null;
+let audioCtx     = null;
+let mediaStream  = null;
+let processor    = null;
+let nextPlayTime = 0;     // back-to-back audio scheduling cursor
+let isListening  = false; // controls whether onaudioprocess sends to WS
+let isSpeaking   = false; // true while bot audio chunks are arriving
+let connected    = false;
+let botBubble    = null;  // the current bot message bubble element being filled
+let pendingUserBubble = null; // reserved slot for the current user turn
+
+// â”€â”€ DOM â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const micBtn      = document.getElementById("mic-btn");
+const stateLabel  = document.getElementById("state-label");
+const statusBadge = document.getElementById("status-badge");
+const statusText  = document.getElementById("status-text");
+const transcript  = document.getElementById("transcript");
+const waveform    = document.getElementById("waveform");
+const footerHint  = document.getElementById("footer-hint");
+const debugPanel  = document.getElementById("debug");
+const debugToggle = document.getElementById("debug-toggle");
+
+// â”€â”€ Debug panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function dbg(msg, type = "") {
+  const p = document.createElement("p");
+  p.className = type;
+  p.textContent = `${new Date().toLocaleTimeString()} ${msg}`;
+  debugPanel.appendChild(p);
+  debugPanel.scrollTop = debugPanel.scrollHeight;
+}
+debugToggle.addEventListener("click", () => debugPanel.classList.toggle("visible"));
+
+// â”€â”€ UI helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function setStatus(state, label) {
+  statusBadge.className = state;
+  statusText.textContent = label;
+}
+function setStateLabel(text, cls = "") {
+  stateLabel.textContent = text;
+  stateLabel.className = cls;
+}
+function showWave(type = "") {
+  waveform.className = "waveform visible" + (type ? " " + type : "");
+}
+function hideWave() { waveform.className = "waveform"; }
+
+function addMessage(role, text) {
+  // Remove placeholder on first real message
+  const ph = transcript.querySelector(".msg.system");
+  if (ph) ph.remove();
+
+  const wrap   = document.createElement("div");
+  wrap.className = `msg ${role}`;
+  const label  = document.createElement("div");
+  label.className = "msg-label";
+  label.textContent = role === "user" ? "You" : role === "bot" ? "Priya" : "";
+  const bubble = document.createElement("div");
+  bubble.className = "msg-bubble";
+  bubble.textContent = text;
+
+  if (role !== "system") wrap.appendChild(label);
+  wrap.appendChild(bubble);
+  transcript.appendChild(wrap);
+  transcript.scrollTop = transcript.scrollHeight;
+  return bubble;
+}
+
+function ensurePendingUserBubble() {
+  if (pendingUserBubble) return pendingUserBubble;
+  pendingUserBubble = addMessage("user", "...");
+  pendingUserBubble.classList.add("pending-bubble");
+  return pendingUserBubble;
+}
+
+// â”€â”€ PCM16 encode: Float32 [-1,1] â†’ Int16 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Browser AudioContext gives Float32. OpenAI expects signed 16-bit integers.
+function float32ToInt16(f32) {
+  const i16 = new Int16Array(f32.length);
+  for (let i = 0; i < f32.length; i++) {
+    const s = Math.max(-1, Math.min(1, f32[i]));
+    i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+  return i16;
+}
+
+// â”€â”€ PCM16 decode & play: Int16 â†’ Float32 â†’ AudioBuffer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Incoming bytes from server are Int16 PCM at 24kHz.
+// We convert and schedule each chunk at nextPlayTime so they play seamlessly.
+function playPCM16Chunk(arrayBuffer) {
+  if (!audioCtx) return;
+  const i16  = new Int16Array(arrayBuffer);
+  const f32  = new Float32Array(i16.length);
+  for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768.0;
+
+  const buf = audioCtx.createBuffer(1, f32.length, SAMPLE_RATE);
+  buf.getChannelData(0).set(f32);
+
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(audioCtx.destination);
+
+  // Schedule back-to-back â€” nextPlayTime marches forward so chunks don't overlap or gap
+  const when = Math.max(audioCtx.currentTime + 0.01, nextPlayTime);
+  src.start(when);
+  nextPlayTime = when + buf.duration;
+}
+
+// â”€â”€ Mic setup â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// getUserMedia â†’ AudioContext â†’ ScriptProcessor â†’ send Int16 bytes over WS.
+// ScriptProcessor fires every CHUNK_SIZE samples.
+async function startMic() {
+  try {
+    if (!window.isSecureContext && location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+      throw new Error("Microphone requires http://127.0.0.1, http://localhost, or HTTPS.");
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("This browser does not expose microphone access on this page.");
+    }
+
+    const preferredAudio = {
+      sampleRate: { ideal: SAMPLE_RATE },
+      channelCount: { ideal: 1 },
+      echoCancellation: true,
+      noiseSuppression: true
+    };
+
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: preferredAudio });
+    } catch (err) {
+      if (err.name === "NotAllowedError" || err.name === "SecurityError") throw err;
+      dbg(`Mic preferred constraints failed (${err.name || "Error"}), retrying basic audio`, "err");
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+
+    audioCtx     = new AudioContext({ sampleRate: SAMPLE_RATE });
+    nextPlayTime = 0;
+
+    const source = audioCtx.createMediaStreamSource(mediaStream);
+    // ScriptProcessor is deprecated but works everywhere without extra files.
+    // AudioWorklet would need a separate .js file which can't be inlined.
+    processor = audioCtx.createScriptProcessor(CHUNK_SIZE, 1, 1);
+
+    processor.onaudioprocess = (e) => {
+      // Only send when isListening â€” controlled by user clicking mic button
+      if (!isListening || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const i16 = float32ToInt16(e.inputBuffer.getChannelData(0));
+      ws.send(i16.buffer); // raw ArrayBuffer â†’ FastAPI receives as bytes
+    };
+
+    // processor must be connected to destination to stay active (browser quirk)
+    source.connect(processor);
+    processor.connect(audioCtx.destination);
+
+    dbg("Mic ready", "in");
+    return true;
+  } catch (err) {
+    const detail = err.message || err.name || "Unknown microphone error";
+    let help = "Microphone error: " + detail;
+
+    if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+      help = "Microphone permission was blocked. Allow microphone access for this site in the browser, then refresh.";
+    } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+      help = "No microphone was found. Connect or enable an input device, then refresh.";
+    } else if (err.name === "NotReadableError") {
+      help = "The microphone is busy or unavailable. Close other apps using it, then refresh.";
+    }
+
+    dbg("Mic error: " + detail, "err");
+    addMessage("system", help);
+    return false;
+  }
+}
+
+function stopMic() {
+  if (processor)   { processor.disconnect(); processor = null; }
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+  if (audioCtx)    { audioCtx.close(); audioCtx = null; }
+}
+
+// â”€â”€ WebSocket â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function connect() {
+  if (ws) return; // already connecting/connected
+  setStateLabel("Connecting...");
+  setStatus("", "connecting...");
+
+  const micOk = await startMic();
+  if (!micOk) { setStateLabel("Microphone error"); return; }
+
+  footerHint.textContent = `session: ${SESSION_ID}`;
+  ws = new WebSocket(WS_URL);
+  ws.binaryType = "arraybuffer"; // IMPORTANT: receive audio as ArrayBuffer not Blob
+
+  ws.onopen = () => {
+    connected    = true;
+    isListening  = true; // auto-start streaming â€” server_vad handles turn detection
+    setStatus("listening", "listening");
+    setStateLabel("Listening...", "active");
+    showWave();
+    micBtn.classList.remove("disabled");
+    micBtn.classList.add("listening");
+    dbg("WS connected â€” mic live", "in");
+  };
+
+  ws.onclose = (e) => {
+    connected   = false;
+    isListening = false;
+    isSpeaking  = false;
+    setStatus("", "disconnected");
+    setStateLabel("Disconnected â€” refresh to reconnect");
+    micBtn.classList.add("disabled");
+    micBtn.classList.remove("listening", "speaking");
+    hideWave();
+    stopMic();
+    dbg(`WS closed: ${e.code} ${e.reason || "no reason"}`, "err");
+  };
+
+  ws.onerror = () => {
+    setStatus("error", "error");
+    setStateLabel("Backend not connected");
+    addMessage("system", "Backend not connected. Start FastAPI on port 8000, then try again.");
+    dbg(`WS error connecting to ${WS_URL}`, "err");
+  };
+
+  ws.onmessage = (e) => {
+
+    // â”€â”€ Binary frame = PCM16 audio chunk from bot's voice â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Backend converts response.audio.delta â†’ raw bytes â†’ ws.send_bytes()
+    // We never get a JSON "response.audio.delta" event â€” only binary frames.
+    if (e.data instanceof ArrayBuffer) {
+      playPCM16Chunk(e.data);
+      dbg(`â† audio ${e.data.byteLength}b`, "in");
+
+      // First chunk of a new response â†’ enter speaking state + create bot bubble
+      if (!isSpeaking) {
+        isSpeaking = true;
+        isListening = false; // stop sending mic audio while bot is talking
+        micBtn.classList.remove("listening");
+        micBtn.classList.add("speaking");
+        setStateLabel("Speaking...", "speaking");
+        setStatus("speaking", "speaking");
+        showWave("speaking-wave");
+        botBubble = addMessage("bot", "");
+        botBubble.classList.add("streaming-bubble");
+      }
+      return;
+    }
+
+    // â”€â”€ Text frame = JSON control event â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    const msg = JSON.parse(e.data);
+    dbg(`â† ${msg.type}  ${msg.text || ""}`, "in");
+
+    switch (msg.type) {
+
+      case "speech_started":
+        // VAD detected the user started speaking
+        // Reset speaking state in case bot was mid-response
+        isSpeaking = false;
+        micBtn.classList.remove("speaking");
+        micBtn.classList.add("listening");
+        setStateLabel("Listening...", "active");
+        setStatus("listening", "listening");
+        showWave();
+        break;
+
+      case "speech_stopped":
+        // VAD detected silence â€” OpenAI is now processing the audio
+        ensurePendingUserBubble();
+        micBtn.classList.remove("listening");
+        setStateLabel("Processing...");
+        setStatus("connected", "processing");
+        hideWave();
+        break;
+
+      case "user_transcript":
+        // Whisper transcribed what the user said â€” show it in the chat
+        const userBubble = ensurePendingUserBubble();
+        userBubble.textContent = msg.text || "...";
+        userBubble.classList.remove("pending-bubble");
+        pendingUserBubble = null;
+        break;
+
+      case "bot_transcript_delta":
+        // Bot's reply text arriving word by word â€” append to the live bubble
+        // This runs in parallel with the audio chunks
+        if (botBubble) {
+          botBubble.textContent += msg.text;
+          transcript.scrollTop = transcript.scrollHeight;
+        }
+        break;
+
+      case "response_done":
+        // Full bot response complete â€” finalise bubble, resume listening
+        isSpeaking  = false;
+        isListening = true; // resume mic â€” ready for next user turn
+        micBtn.classList.remove("listening", "speaking");
+        micBtn.classList.add("listening");
+        setStateLabel("Listening...", "active");
+        setStatus("listening", "listening");
+        showWave();
+        if (botBubble) {
+          // Fallback: if text deltas never arrived (audio-only), show full transcript
+          if (!botBubble.textContent && msg.transcript) {
+            botBubble.textContent = msg.transcript;
+          }
+          botBubble.classList.remove("streaming-bubble");
+          botBubble = null;
+        }
+        break;
+
+      case "error":
+        addMessage("system", "âš ï¸ " + msg.message);
+        setStatus("error", "error");
+        setStateLabel("Backend error");
+        dbg("Server error: " + msg.message, "err");
+        break;
+    }
+  };
+}
+
+// â”€â”€ Mic button â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// First click â†’ connect. Once connected â†’ mute/unmute the mic stream.
+micBtn.addEventListener("click", async () => {
+  if (!ws) { connect(); return; }
+  if (!connected) return;
+
+  if (!isListening) {
+    isListening = true;
+    micBtn.classList.add("listening");
+    micBtn.classList.remove("speaking");
+    setStateLabel("Listening...", "active");
+    setStatus("listening", "listening");
+    showWave();
+    dbg("â†’ mic ON", "out");
+  } else {
+    isListening = false;
+    micBtn.classList.remove("listening");
+    setStateLabel("Muted â€” click to resume");
+    setStatus("connected", "muted");
+    hideWave();
+    dbg("â†’ mic OFF", "out");
+  }
+});
+
+// State label also triggers connect on first click
+stateLabel.addEventListener("click", () => { if (!ws) connect(); });
+</script>
+</body>
+</html>
